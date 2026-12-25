@@ -1,58 +1,45 @@
-# QR Generator
+# [Bconf QR](https://qr.bconf.com/)
 
-A tiny, self-contained web app that generates QR codes from URLs and decodes QR codes from images.
-No build step, no backend — a single `index.html`.
+Бесплатный генератор QR-кодов для ссылок и распознавание по изображению. Статический сайт работает без аккаунта и серверной обработки. Генератор выдаёт PNG, изображение для буфера обмена и HTML для вставки. Распознавание принимает PNG, JPEG и WebP до 20 МБ из файла, перетаскиванием или вставкой.
 
-Live:
-- https://qr.bconf.com (custom domain via `CNAME`)
-- https://mikhail-angelov.github.io/qr/ (GitHub Pages)
+## Итоги ревью
 
-## Features
+Хорошая основа проекта — два коротких сценария и локальная обработка. Статические страницы удобно обслуживать на GitHub Pages. Сохранены экспорт PNG, копирование и чтение ссылок без автоматического перехода.
 
-**Generate tab**
-- Type or paste a URL — a QR code is rendered instantly (error correction level H, 256×256)
-- Download as PNG
-- Copy the QR image to the clipboard
-- Copy a ready `<img src="data:image/png;base64,…">` tag with the QR embedded
+| Проблема при ревью | Что изменено |
+| --- | --- |
+| Содержимое чужого QR попадало в innerHTML | Текст выводится через textContent. Ссылки создаются средствами DOM только для проверенных HTTP и HTTPS. |
+| После ошибки можно было скачать старый код или скопировать чужой результат | При изменении данных результат скрывается. Запоздалое чтение файла игнорируется. |
+| На больших фото декодер мог исчерпать память | Лимит размера файла, до 1600 пикселей по длинной стороне перед анализом. При мелком коде нужно обрезать фото. |
+| Код без белой рамки было трудно сканировать после печати | Четыре модуля белого поля, целочисленный масштаб и коррекция ошибок H. |
+| Сбой CDN блокировал работу | Браузер загружает локальные сборки qrcode и jsQR отдельно для каждого инструмента. |
+| Одна английская страница плохо описывала распознавание | Четыре статические страницы с разными заголовками, инструкциями, canonical и взаимными hreflang. |
 
-**Decode tab**
-- Drop a PNG/JPG or pick it from disk
-- The decoded text is shown; links are clickable and open in a new tab
-- Copy the decoded text with one click
+Ограничения — распознаётся один код за раз. Очень большие снимки всё ещё требуют памяти для исходного изображения. Размер готового PNG зависит от плотности кода. Генератор принимает веб-адреса до 1200 символов после нормализации URL. Для копирования нужны разрешения браузера.
 
-**Quick links**
-- Preset chips under the input generate a QR in one tap (currently none configured — see below to add one)
+## Запуск и публикация
 
-## How it works
+Node.js 22, npm и Python 3 для локального просмотра.
 
-- `index.html` — markup, styles and logic in one file
-- QR generation: [qrcodejs](https://cdn.jsdelivr.net/npm/qrcodejs@1.0.0/qrcode.min.js)
-- QR decoding: [jsQR](https://cdn.jsdelivr.net/npm/jsqr@1.4.0/dist/jsQR.js)
-- Both libraries are loaded from jsDelivr, so an internet connection is required
-
-## Run locally
-
-```bash
-git clone https://github.com/mikhail-angelov/qr.git
-cd qr
-python3 -m http.server 8000
-# open http://localhost:8000
+```sh
+npm ci
+npm run build
+npm run preview
 ```
 
-Opening `index.html` directly via `file://` also works.
+Откройте http://127.0.0.1:8000/. После изменения исходников повторите сборку.
+В src/page.js находятся шаблон и тексты. build.js собирает dist и карту сайта. Ветка master публикуется через GitHub Actions. Cloudflare обслуживает DNS, запись qr указывает на mikhail-angelov.github.io. Для GitHub Pages включён HTTPS. Сохраните оба файла подтверждения в public.
 
-## Quick links (optional)
+## Поиск и аналитика
 
-The preset row is wired up but empty. To add a chip, put one line inside
-`<div class="presets" id="presets">` in `index.html`:
+[Google Search Console](https://search.google.com/search-console?resource_id=https%3A%2F%2Fqr.bconf.com%2F) и [Яндекс Вебмастер](https://webmaster.yandex.ru/site/https:qr.bconf.com:443/) используют [sitemap.xml](https://qr.bconf.com/sitemap.xml). Сравнивайте индексирование, показы, переходы, CTR и позиции отдельно по запросам, страницам, языкам и устройствам за равные периоды. Для распознавания смотрите /decode/ и /en/decode/.
 
-```html
-<button class="chip" data-url="https://example.com">Name</button>
-```
+[Цели Метрики](https://metrika.yandex.ru/stat/conversion_rate?id=115651532) работают только на qr.bconf.com после согласия, которое можно отозвать внизу страницы. Вебвизор, карта кликов и отслеживание ссылок отключены. Параметры событий не содержат введённых URL, файлов, текста QR или сообщений исключений. В UTM-метки помещайте только названия кампаний без личных данных.
 
-The click handler picks up every `.chip` with a `data-url` — no extra JavaScript needed.
+| Сценарий | Последовательность целей | Разрезы |
+| --- | --- | --- |
+| Создание | qr_start → qr_created → qr_png или qr_copy | language, format для копирования изображения или HTML |
+| Чтение | qr_selected → qr_read → qr_text | language, source, duration для времени распознавания |
+| Ошибка | qr_error | stage для этапа ошибки |
 
-## Deployment
-
-Pushing to `master` triggers GitHub Pages; the site is published within a minute or two.
-The custom domain is configured by the `CNAME` file (`qr.bconf.com`).
+Считайте долю визитов с результатом среди визитов с началом соответствующего сценария. Для экспорта сравнивайте визиты со скачиванием или копированием с визитами, где код создан. qr_png фиксирует запрос скачивания. Завершение сохранения на диск браузер не подтверждает. Учитывайте отказ от аналитики и блокировщики.
